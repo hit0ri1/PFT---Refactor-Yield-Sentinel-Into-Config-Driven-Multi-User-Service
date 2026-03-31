@@ -1,0 +1,119 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# Post Fiat Yield Sentinel — Config A: Full 4-Pool Production Setup
+# configs/full_4pool.yaml
+#
+# Owner:    hit0ri1  /  hit0ri.xyz
+# Updated:  March 2026
+# Pools:    Pendle USD AI sUSDai Oct-2026 (Arbitrum)
+#           Pendle re.xyz reUSD Jun-2026  (Ethereum)
+#           Morpho Steakhouse Reservoir USDC
+#           Hyperliquidity Provider (HLP)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+sentinel:
+  schedule_interval_hours: 6.0
+  log_dir: "./logs/full_4pool"
+  run_log_filename: "sentinel_runs.jsonl"
+  alerts_log_filename: "sentinel_alerts.jsonl"
+  webhook_url: null
+
+pools:
+
+  # ── Pendle: USD AI sUSDai Oct-2026 (Arbitrum) ────────────────────────────────
+  - name: "USD AI sUSDai Oct-2026"
+    enabled: true
+    protocol: pendle
+    pool_id: "0xcbf629c8d396b1261f81f55175afa010e94787d8"
+    chain_id: 42161
+    protocol_name: "USD.AI"
+    maturity: "2026-10-15"
+    position_usd: 13900.0
+
+    baselines:
+      apy: 10.93
+      tvl: 40430000.0
+      underlying_apy: 5.66
+      pendle_emission_apy: 3.83
+
+    options:
+      pendle_trailing_est: 0.0     # No trailing estimate — uses spot aggregatedApy
+
+    thresholds:
+      pendle_drift_warn_pct: -40.0
+      pendle_drift_critical_pct: -70.0
+      maturity_warn_days: 30.0
+      maturity_critical_days: 14.0
+      liquidity_warn_usd: 5000000.0
+      liquidity_critical_usd: 1000000.0
+      tvl_conservative_factor: 0.92
+
+  # ── Pendle: re.xyz reUSD Jun-2026 (Ethereum) ─────────────────────────────────
+  - name: "re.xyz reUSD Jun-2026"
+    enabled: true
+    protocol: pendle
+    pool_id: "0xf5929a1c332ceab7918a4593a43db2b9ac20095f"
+    chain_id: 1
+    protocol_name: "re.xyz"
+    maturity: "2026-06-25"
+    position_usd: 2005.0
+
+    baselines:
+      apy: 11.48
+      tvl: 80100000.0
+      underlying_apy: 6.26
+      pendle_emission_apy: 4.58
+
+    options:
+      pendle_trailing_est: 1.76    # Trailing PENDLE avg observed Mar 21 dashboard
+
+    thresholds:
+      pendle_drift_warn_pct: -40.0
+      pendle_drift_critical_pct: -70.0
+      maturity_warn_days: 30.0
+      maturity_critical_days: 14.0
+      liquidity_warn_usd: 3000000.0
+      liquidity_critical_usd: 1000000.0
+      tvl_conservative_factor: 0.92
+
+  # ── Morpho: Steakhouse Reservoir USDC ────────────────────────────────────────
+  - name: "Steakhouse Reservoir USDC"
+    enabled: true
+    protocol: morpho
+    vault_address: "0xbeEF346d7099865208Ff331e4f648f4154DDAa05"
+    chain_id: 1
+    protocol_name: "Steakhouse Financial"
+    asset_decimals: 6
+    position_usd: 2000.0
+
+    baselines:
+      net_apy: 5.66
+      base_apy: 3.28
+      tvl: 128481212.0
+
+    thresholds:
+      apy_warn_pct: 3.5
+      apy_crit_pct: 2.5
+      base_apy_warn_pct: 2.0
+      base_apy_crit_pct: 1.0
+      tvl_warn_frac: 0.50
+      tvl_crit_frac: 0.25
+
+  # ── HLP: Hyperliquidity Provider ──────────────────────────────────────────────
+  - name: "Hyperliquidity Provider (HLP)"
+    enabled: true
+    protocol: hlp
+    vault_address: "0xdfc24b077bc1425ad1dea75bcb6f8158e10df303"
+    protocol_name: "Hyperliquid"
+    position_usd: 2003.0
+
+    baselines:
+      apr: 1.55
+      tvl: 441000000.0
+
+    thresholds:
+      apr_warn_pct: 0.5
+      apr_crit_pct: 0.1
+      tvl_warn_frac: 0.25
+      tvl_crit_frac: 0.10
+      pnl_24h_warn: -5000.0
+      pnl_24h_crit: -50000.0

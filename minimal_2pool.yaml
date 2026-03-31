@@ -1,0 +1,79 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# Post Fiat Yield Sentinel — Config B: Hypothetical 2-Pool Alternative User
+# configs/minimal_2pool.yaml
+#
+# Scenario:  Conservative operator with smaller positions, tighter thresholds,
+#            and a preference for early warnings over absolute breach signals.
+#            Monitors only the long-dated Pendle pool and the Morpho vault —
+#            has no HLP exposure.
+#
+# Key differences from full_4pool.yaml:
+#   - Only 2 pools (Pendle USD AI + Morpho) — no reUSD, no HLP
+#   - Smaller position sizes
+#   - Tighter PENDLE drift warn: -20% (vs -40%) — earlier warning
+#   - Tighter Morpho APY floors: 4.0%/3.0% (vs 3.5%/2.5%) — higher minimum expected
+#   - Longer maturity warn window: 60d (vs 30d) — monthly review cadence
+#   - Separate log directory keeps runs isolated from Config A
+# ═══════════════════════════════════════════════════════════════════════════════
+
+sentinel:
+  schedule_interval_hours: 12.0     # Less frequent — operator checks twice daily
+  log_dir: "./logs/minimal_2pool"
+  run_log_filename: "sentinel_runs.jsonl"
+  alerts_log_filename: "sentinel_alerts.jsonl"
+  webhook_url: null
+
+pools:
+
+  # ── Pendle: USD AI sUSDai Oct-2026 (Arbitrum) ────────────────────────────────
+  # Same pool, much smaller position, tighter thresholds
+  - name: "USD AI sUSDai Oct-2026"
+    enabled: true
+    protocol: pendle
+    pool_id: "0xcbf629c8d396b1261f81f55175afa010e94787d8"
+    chain_id: 42161
+    protocol_name: "USD.AI"
+    maturity: "2026-10-15"
+    position_usd: 3000.0            # Smaller: $3K vs $13.9K in Config A
+
+    baselines:
+      apy: 10.93
+      tvl: 40430000.0
+      underlying_apy: 5.66
+      pendle_emission_apy: 3.83
+
+    options:
+      pendle_trailing_est: 0.0
+
+    thresholds:
+      pendle_drift_warn_pct: -20.0  # Tighter: warn at 20% drift (vs -40% in Config A)
+      pendle_drift_critical_pct: -50.0
+      maturity_warn_days: 60.0      # Longer: 60d window for monthly review cadence
+      maturity_critical_days: 30.0
+      liquidity_warn_usd: 5000000.0
+      liquidity_critical_usd: 1000000.0
+      tvl_conservative_factor: 0.92
+
+  # ── Morpho: Steakhouse Reservoir USDC ────────────────────────────────────────
+  # Same vault, tighter APY floors, slightly smaller position
+  - name: "Steakhouse Reservoir USDC"
+    enabled: true
+    protocol: morpho
+    vault_address: "0xbeEF346d7099865208Ff331e4f648f4154DDAa05"
+    chain_id: 1
+    protocol_name: "Steakhouse Financial"
+    asset_decimals: 6
+    position_usd: 1500.0            # Smaller: $1.5K vs $2K in Config A
+
+    baselines:
+      net_apy: 5.66
+      base_apy: 3.28
+      tvl: 128481212.0
+
+    thresholds:
+      apy_warn_pct: 4.0             # Tighter: min acceptable yield is 4% (vs 3.5%)
+      apy_crit_pct: 3.0             # Tighter: critical floor 3% (vs 2.5%)
+      base_apy_warn_pct: 2.5        # Tighter: structural floor 2.5% (vs 2.0%)
+      base_apy_crit_pct: 1.5
+      tvl_warn_frac: 0.60           # Tighter: warn at 40% drawdown (vs 50%)
+      tvl_crit_frac: 0.35

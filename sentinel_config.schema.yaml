@@ -1,0 +1,235 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# Post Fiat Yield Sentinel — Configuration Schema
+# sentinel_config.schema.yaml
+#
+# This file documents every supported configuration field.
+# Copy it as the basis for your own config file. Remove the schema comments
+# and populate values for your positions.
+#
+# Supported protocol types:  pendle | morpho | hlp
+# Required fields are marked  [required]
+# Optional fields show their default in brackets, e.g.  [default: 6]
+# ═══════════════════════════════════════════════════════════════════════════════
+
+sentinel:
+  # ── Scheduling ──────────────────────────────────────────────────────────────
+
+  schedule_interval_hours: 6.0
+  # [required] float > 0 — how often the daemon loop runs a full fetch+evaluate
+  # cycle. Minimum 0.083 (= 5 minutes). Typical values: 6, 12, 24.
+  # Also readable via env: PF_SENTINEL_INTERVAL_HOURS
+
+  # ── Logging ─────────────────────────────────────────────────────────────────
+
+  log_dir: "./logs"
+  # [required] str — directory where both JSONL log files are written.
+  # Created automatically on first run if it does not exist.
+  # Also readable via env: PF_SENTINEL_LOG_DIR
+
+  run_log_filename: "sentinel_runs.jsonl"
+  # [default: sentinel_runs.jsonl] str — filename for the full per-run snapshot log.
+  # One JSON line is appended per execution containing all pool metrics and alerts.
+
+  alerts_log_filename: "sentinel_alerts.jsonl"
+  # [default: sentinel_alerts.jsonl] str — filename for the breach-only alert log.
+  # One JSON line per triggered threshold — suitable for webhook fan-out or pager integration.
+
+  # ── Notifications ────────────────────────────────────────────────────────────
+
+  webhook_url: null
+  # [optional] str | null — if set, a POST request with the alert JSON payload is sent
+  # to this URL whenever a threshold breach is logged. Must be a valid https:// URL.
+  # Set null or omit to disable.
+  # Example: "https://hooks.slack.com/services/T00/B00/xxxx"
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# pools — list of positions to monitor
+# Each entry must specify 'protocol' and the fields required for that protocol.
+# Pools are evaluated independently; any combination of protocols is valid.
+# ═══════════════════════════════════════════════════════════════════════════════
+
+pools:
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # PROTOCOL: pendle
+  # Monitors a Pendle Finance AMM pool (LP position).
+  # API: GET https://api-v2.pendle.finance/core/v1/{chain_id}/markets/{pool_id}
+  # ─────────────────────────────────────────────────────────────────────────────
+  - name: "Example Pendle Pool"
+    # [required] str — human-readable label used in logs and console output
+
+    enabled: true
+    # [default: true] bool — set false to skip this pool without removing its config
+
+    protocol: pendle
+    # [required] str — must be exactly "pendle"
+
+    pool_id: "0xABC123..."
+    # [required] str — Pendle market contract address (checksummed or lowercase)
+
+    chain_id: 42161
+    # [required] int — EVM chain ID: 1=Ethereum, 42161=Arbitrum, 137=Polygon
+
+    protocol_name: "USD.AI"
+    # [required] str — underlying protocol label for display (e.g. "USD.AI", "re.xyz")
+
+    maturity: "2026-10-15"
+    # [required] str — pool expiry date in ISO format YYYY-MM-DD
+
+    position_usd: 10000.0
+    # [required] float > 0 — your deployed capital in USD (used for portfolio totals)
+
+    baselines:
+      # Snapshot values recorded at your entry date. Used as the reference for
+      # drift calculations. Update after each position review.
+
+      apy: 10.93
+      # [required] float — aggregatedApy % at entry (the "My APY" figure on dashboard)
+
+      tvl: 40000000.0
+      # [required] float — pool TVL in USD at entry
+
+      underlying_apy: 5.66
+      # [required] float — underlyingInterestApy % at entry (e.g. USD.AI lending rate)
+
+      pendle_emission_apy: 3.83
+      # [required] float — pendleApy % at entry (PENDLE token emissions to LPs)
+
+    options:
+      pendle_trailing_est: 0.0
+      # [default: 0.0] float — dashboard's trailing PENDLE APY average, if known.
+      # Pendle's dashboard shows a trailing avg, not spot; this field lets you
+      # approximate "My APY" accurately. Set to 0.0 to display spot aggregatedApy.
+      # Update after each time you check the dashboard.
+
+    thresholds:
+      # All threshold fields are optional — shown values are the defaults.
+
+      pendle_drift_warn_pct: -40.0
+      # float < 0 — WARNING alert fires when PENDLE emission APY has drifted this many
+      # percent below the entry baseline. E.g. -40.0 = warn if emissions drop >40%.
+
+      pendle_drift_critical_pct: -70.0
+      # float < pendle_drift_warn_pct — CRITICAL alert fires at this drift level.
+
+      maturity_warn_days: 30.0
+      # float > 0 — WARNING alert fires when days-to-maturity drops below this value.
+
+      maturity_critical_days: 14.0
+      # float > 0, < maturity_warn_days — CRITICAL when days-to-maturity < this.
+
+      liquidity_warn_usd: 500000.0
+      # float > 0 — WARNING when AMM pool depth (not TVL) drops below this USD value.
+
+      liquidity_critical_usd: 100000.0
+      # float > 0, < liquidity_warn_usd — CRITICAL when AMM depth < this.
+
+      tvl_conservative_factor: 0.92
+      # float in (0, 1] — discount applied to estimated TVL to account for the
+      # floating-supply overcount (~8%). TVL alerts use the discounted value.
+
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # PROTOCOL: morpho
+  # Monitors a Morpho Blue ERC-4626 curator vault (open-ended, no maturity).
+  # API: POST https://app.morpho.org/api/graphql  (Apollo GraphQL)
+  # ─────────────────────────────────────────────────────────────────────────────
+  - name: "Example Morpho Vault"
+
+    enabled: true
+
+    protocol: morpho
+    # [required] str — must be exactly "morpho"
+
+    vault_address: "0xBEEF..."
+    # [required] str — ERC-4626 vault contract address
+
+    chain_id: 1
+    # [required] int — EVM chain ID (Morpho Blue is currently Ethereum mainnet only)
+
+    protocol_name: "Steakhouse Financial"
+    # [required] str — curator name for display
+
+    asset_decimals: 6
+    # [required] int — underlying asset token decimals: USDC/USDT=6, DAI=18
+
+    position_usd: 2000.0
+    # [required] float > 0
+
+    baselines:
+      net_apy: 5.66
+      # [required] float — state.netApy % at entry (total incl. token rewards)
+
+      base_apy: 3.28
+      # [required] float — state.apy % at entry (structural lending yield, excl. rewards)
+
+      tvl: 128481212.0
+      # [required] float — vault totalAssets in USD at entry
+
+    thresholds:
+      apy_warn_pct: 3.5
+      # float > 0 — WARNING when netApy drops below this %
+
+      apy_crit_pct: 2.5
+      # float > 0, < apy_warn_pct — CRITICAL when netApy drops below this %
+
+      base_apy_warn_pct: 2.0
+      # float > 0 — WARNING when structural base lending yield drops below this %
+
+      base_apy_crit_pct: 1.0
+      # float > 0, < base_apy_warn_pct — CRITICAL for structural yield
+
+      tvl_warn_frac: 0.50
+      # float in (0, 1) — WARNING when TVL < this fraction of baseline TVL
+
+      tvl_crit_frac: 0.25
+      # float in (0, tvl_warn_frac) — CRITICAL when TVL < this fraction of baseline TVL
+
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # PROTOCOL: hlp
+  # Monitors the Hyperliquidity Provider vault on Hyperliquid L1.
+  # API: POST https://api-ui.hyperliquid.xyz/info  (type: vaultDetails)
+  # ─────────────────────────────────────────────────────────────────────────────
+  - name: "Hyperliquidity Provider (HLP)"
+
+    enabled: true
+
+    protocol: hlp
+    # [required] str — must be exactly "hlp"
+
+    vault_address: "0xdfc24b077bc1425ad1dea75bcb6f8158e10df303"
+    # [required] str — HLP vault contract address (fixed for the community vault)
+
+    protocol_name: "Hyperliquid"
+    # [required] str — protocol label for display
+
+    position_usd: 2003.0
+    # [required] float > 0
+
+    baselines:
+      apr: 1.55
+      # [required] float — annualised APR % at entry (from api 'apr' field × 100)
+
+      tvl: 441000000.0
+      # [required] float — vault total equity in USD at entry
+
+    thresholds:
+      apr_warn_pct: 0.5
+      # float > 0 — WARNING when vault APR % drops below this value
+
+      apr_crit_pct: 0.1
+      # float > 0, < apr_warn_pct — CRITICAL when APR drops below this value
+
+      tvl_warn_frac: 0.25
+      # float in (0, 1) — WARNING when vault TVL < this fraction of baseline
+
+      tvl_crit_frac: 0.10
+      # float in (0, tvl_warn_frac) — CRITICAL when TVL < this fraction of baseline
+
+      pnl_24h_warn: -5000.0
+      # float <= 0 — WARNING when cumulative 24h PnL (USD) drops below this value
+
+      pnl_24h_crit: -50000.0
+      # float <= pnl_24h_warn — CRITICAL when 24h PnL drops below this value
